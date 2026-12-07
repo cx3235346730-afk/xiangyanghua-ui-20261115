@@ -28,7 +28,7 @@
     {image:'v1-banner-meat.jpg', title:['一日三餐','认真对待'], subtitle:'鲜肉专区 · 用心挑选', category:'meat', button:'探索鲜肉'},
     {image:'v1-banner-home.jpg', title:['日常好物','慢慢挑选'], subtitle:'家居百货 · 温柔日常', category:'home', button:'探索家居'},
   ];
-  const state = {route:'home', category:'food', query:'', product:null, previous:'home', report:[], homeFilter:'all', favorites:[], heroSlide:0};
+  const state = {route:'home', category:'food', query:'', product:null, previous:'home', report:[], homeFilter:'all', favorites:[], heroSlide:0, couponClaimed:false, flashRemaining:8325};
   const screen = document.getElementById('screen');
   const photoObserver = 'IntersectionObserver' in window ? new IntersectionObserver(entries => {
     for (const {target, isIntersecting} of entries) {
@@ -42,6 +42,7 @@
   const toast = document.getElementById('toast');
   let toastTimer;
   let carouselTimer;
+  let flashTimer;
   let touchStart;
   const esc = v => String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
 
@@ -65,15 +66,10 @@
     const source = defer && photoObserver ? 'data-src' : 'src';
     return `<img class="product-photo" ${source}="./assets/mobile/${width}/${esc(product.image)}" width="${width}" height="${width}" alt="${esc(product.name)}" loading="${loading}" decoding="async">`;
   }
-  function shopIcon(name) {
-    const drawings = {
-      meat:'<rect x="5" y="9" width="30" height="23" rx="4"/><path d="M10 19c1-4 4-6 8-5 3 1 4 0 6-.2 5-.5 8 3 6 7-1 4-5 5-9 5-4 1-10 0-11-4Z"/><path d="M14 20c3-3 5 2 8 0m-6 3c2 1 4 1 6 0"/>',
-      food:'<path d="M6 17h28l-3 14H9L6 17Zm6-1 5-8m11 8-5-8M14 21v6m6-6v6m6-6v6"/>',
-      clean:'<path d="M16 10h8v4l4 4v12a3 3 0 0 1-3 3H15a3 3 0 0 1-3-3V18l4-4v-4Zm0 0V7h9M15 20h10m-10 7h10"/>',
-      pet:'<path d="M9 18 10 9l7 4a14 14 0 0 1 6 0l7-4 1 9c2 8-2 13-11 13S7 26 9 18Z"/><path d="M15 20h.1m10 0h.1m-7 4 2 1 2-1m-2 1v2"/>',
-      home:'<path d="m7 19 13-11 13 11M10 17v14h20V17M17 31V21h6v10"/>',
-    };
-    return `<svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${drawings[name] || drawings.home}</svg>`;
+  function categoryIcon(name) {
+    const valid = ['all','meat','food','home','pet','clean','fruit','health','hot'];
+    const key = valid.includes(name) ? name : 'all';
+    return `<img class="cat-img" src="./assets/mobile/icons/${key}.png?rev=glass3d-1" width="44" height="44" alt="" decoding="async">`;
   }
   function shopMark() {
     return `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><circle cx="16" cy="13" r="3"/><path d="M16 6V3m0 20V16M9 13H6m20 0h-3M11 8 8.5 5.5M23.5 20.5 21 18M21 8l2.5-2.5M8.5 20.5 11 18M16 28c-3.8 0-6-2.2-6-5.5 3.6 0 5.7 1.7 6 4M16 28c0-4 2-6 6-6 0 3.4-2.2 6-6 6Z"/></svg>`;
@@ -115,8 +111,68 @@
       <button type="button" class="warm-add" data-action="add" data-id="${id}" aria-label="将${safeName}加入购物车">${icon('bagPlus')}</button>
     </article>`;
   }
+  function formatFlashTime(total) {
+    const s = Math.max(0, total);
+    const h = String(Math.floor(s / 3600)).padStart(2, '0');
+    const m = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+    const sec = String(s % 60).padStart(2, '0');
+    return `<b>${h}</b><i>:</i><b>${m}</b><i>:</i><b>${sec}</b>`;
+  }
+  function renderHomeActivities() {
+    const flashDeals = [
+      {product: products.find(p=>p.id==='h1'), origin:'39.90', tag:'7.5折'},
+      {product: products.find(p=>p.id==='f1'), origin:'22.90', tag:'直降'},
+    ].filter(item=>item.product);
+    const meatPick = products.find(p=>p.id==='m1');
+    const petPick = products.find(p=>p.id==='p2');
+    const ticketSvg = `<svg viewBox="0 0 28 28" fill="none" aria-hidden="true"><path d="M4.5 9.2A2.2 2.2 0 0 1 6.7 7h14.6a2.2 2.2 0 0 1 2.2 2.2v2.4a2.4 2.4 0 0 0 0 4.8v2.4a2.2 2.2 0 0 1-2.2 2.2H6.7a2.2 2.2 0 0 1-2.2-2.2v-2.4a2.4 2.4 0 0 0 0-4.8V9.2Z" fill="#fce7c8" stroke="#6c4523" stroke-width="1.6" stroke-linejoin="round"/><path d="M10.5 7.5v13" stroke="#b98653" stroke-width="1.3" stroke-dasharray="2.2 2.2"/><path d="M16.8 11.4v5.2m-2.2-3.4h4.4m-4.4 2.2h4.4" stroke="#b35327" stroke-width="1.5" stroke-linecap="round"/></svg>`;
+    return `<section class="warm-activity-wrap" aria-label="小铺精选活动">
+      <div class="warm-coupon-bar">
+        <span class="warm-coupon-icon">${ticketSvg}</span>
+        <div class="warm-coupon-copy">
+          <strong>小铺暖心券 <em>¥12</em></strong>
+          <span>满 ¥99 立减 · 店内好物通用</span>
+        </div>
+        <button type="button" class="warm-coupon-btn ${state.couponClaimed?'is-claimed':''}" data-action="claim-coupon">${state.couponClaimed?'已领取 ✓':'立即领取'}</button>
+      </div>
+      <div class="warm-activities">
+        <div class="warm-act-flash">
+          <div class="warm-act-head">
+            <div class="warm-act-title-row">
+              <strong>限时特惠</strong>
+              <span class="warm-timer" data-flash-timer aria-label="活动倒计时">${formatFlashTime(state.flashRemaining)}</span>
+            </div>
+            <span class="warm-act-sub">今日立省 · 精选好价</span>
+          </div>
+          <div class="warm-flash-items">
+            ${flashDeals.map(({product, origin, tag})=>`<button type="button" class="warm-flash-item" data-action="product" data-id="${product.id}" aria-label="查看限时特惠${esc(product.name)}">
+              <span class="warm-flash-thumb">${productPhoto(product, 192)}<em>${esc(tag)}</em></span>
+              <span class="warm-flash-price"><small>¥</small>${esc(product.price)}</span>
+              <del>¥${esc(origin)}</del>
+            </button>`).join('')}
+          </div>
+        </div>
+        <button type="button" class="warm-act-topic is-meat" data-action="category" data-id="meat">
+          <span class="warm-topic-copy">
+            <em>冷链顺丰</em>
+            <strong>草原鲜肉节</strong>
+            <span>肚包肉 / 羊排直发</span>
+          </span>
+          <span class="warm-topic-thumb">${meatPick?productPhoto(meatPick, 192):''}</span>
+        </button>
+        <button type="button" class="warm-act-topic is-pet" data-action="category" data-id="pet">
+          <span class="warm-topic-copy">
+            <em>本周上新</em>
+            <strong>萌宠好物季</strong>
+            <span>猫窝 / 饮水机上新</span>
+          </span>
+          <span class="warm-topic-thumb">${petPick?productPhoto(petPick, 192):''}</span>
+        </button>
+      </div>
+    </section>`;
+  }
   function renderHome() {
-    const filters = [{id:'all',label:'全部'},{id:'meat',label:'鲜肉'},{id:'food',label:'食品'},{id:'home',label:'家居'},{id:'pet',label:'宠物'}];
+    const filters = [{id:'all',label:'全部'},{id:'meat',label:'鲜肉'},{id:'food',label:'食品'},{id:'home',label:'家居'},{id:'pet',label:'宠物'},{id:'clean',label:'日用'}];
     const order = ['h1','p2','m1','f1','m2','f2','p1','f3','m3','p3'];
     const arranged = order.map(id=>products.find(product=>product.id===id)).filter(Boolean);
     const shown = state.homeFilter === 'all' ? arranged : arranged.filter(product=>product.category===state.homeFilter);
@@ -124,14 +180,15 @@
       <div class="home-body warm-body"><section class="warm-hero" aria-label="首页海报轮播" aria-roledescription="轮播">
       ${banners.map((banner,index)=>`<div class="warm-slide" role="group" aria-roledescription="海报" aria-label="${index+1} / ${banners.length}" ${index===state.heroSlide?'':'hidden'}><img ${index===state.heroSlide?'src':'data-src'}="./assets/mobile/${banner.image}" ${index===state.heroSlide?'fetchpriority="high"':''} alt="" class="warm-hero-image"><div class="warm-hero-copy"><h1>${banner.title.map(esc).join('<br>')}</h1><p>${esc(banner.subtitle)}</p><button type="button" data-action="category" data-id="${banner.category}">${esc(banner.button)}</button></div></div>`).join('')}
       <div class="warm-carousel-dots" role="group" aria-label="切换海报">${banners.map((banner,index)=>`<button type="button" class="warm-carousel-dot ${index===state.heroSlide?'is-active':''}" data-action="hero-slide" data-index="${index}" aria-label="第 ${index+1} 张海报：${esc(banner.title.join('，'))}" aria-current="${index===state.heroSlide}"></button>`).join('')}</div></section>
-      <div class="warm-filters" aria-label="筛选商品">${filters.map(item=>`<button type="button" class="warm-filter ${item.id===state.homeFilter?'is-active':''}" data-action="home-filter" data-id="${item.id}" aria-pressed="${item.id===state.homeFilter}">${esc(item.label)}</button>`).join('')}</div>
-      <section class="warm-selection" aria-label="店主精选"><div class="warm-section-heading"><h2>店主精选</h2><button type="button" data-action="category" data-id="food">查看全部 <span aria-hidden="true">→</span></button></div><div class="warm-grid">${shown.map(warmCard).join('')}</div></section>
+      <div class="warm-filters" aria-label="筛选商品">${filters.map(item=>`<button type="button" class="warm-filter ${item.id===state.homeFilter?'is-active':''}" data-action="home-filter" data-id="${item.id}" aria-pressed="${item.id===state.homeFilter}"><span class="warm-filter-icon">${categoryIcon(item.id)}</span><span class="warm-filter-label">${esc(item.label)}</span></button>`).join('')}</div>
+      ${renderHomeActivities()}
+      <section class="warm-selection" aria-label="店主精选"><div class="warm-section-heading"><h2>店主精选</h2><button type="button" data-action="category" data-id="food">查看全部 <span aria-hidden="true">→</span></button></div>${shown.length?`<div class="warm-grid">${shown.map(warmCard).join('')}</div>`:`<div class="warm-empty"><span class="empty-cat-icon">${categoryIcon(state.homeFilter)}</span><p>该分类好物正在精挑细选中</p><button type="button" data-action="home-filter" data-id="all">查看全部好物</button></div>`}</section>
       <div class="warm-about"><span>${shopMark()}</span><div><strong>用心挑选，分享日常</strong><p>把喜欢的好物，慢慢分享给你。</p></div><button type="button" data-action="guide">关于小店</button></div><div class="end-note">THANK YOU FOR STOPPING BY</div></div>`;
   }
   function renderCategory() {
     const current = categories.find(c=>c.id===state.category) || categories[1];
     const list = state.category === 'hot' ? products.filter(p=>p.badge==='热销') : products.filter(p=>p.category===current.id);
-    return `${pageHeader('商品分类',false,true)}<div class="category-layout"><aside class="category-side" aria-label="商品分类">${categories.map(c=>`<button type="button" data-action="category" data-id="${c.id}" class="${c.id===current.id?'is-active':''}">${esc(c.label)}</button>`).join('')}</aside><section class="category-panel"><div class="category-head"><h2>${esc(current.label)}</h2><span>${list.length} 件示例商品</span></div>${list.length?`<div class="product-grid">${list.map(productCard).join('')}</div>`:'<div class="empty-search">该分类暂未展示商品</div>'}</section></div>`;
+    return `${pageHeader('商品分类',false,true)}<div class="category-layout"><aside class="category-side" aria-label="商品分类">${categories.map(c=>`<button type="button" data-action="category" data-id="${c.id}" class="${c.id===current.id?'is-active':''}"><span class="category-side-icon">${categoryIcon(c.id)}</span><span>${esc(c.label)}</span></button>`).join('')}</aside><section class="category-panel"><div class="category-head"><div class="category-head-title"><span class="category-head-icon">${categoryIcon(current.id)}</span><h2>${esc(current.label)}</h2></div><span>${list.length} 件示例商品</span></div>${list.length?`<div class="product-grid">${list.map(productCard).join('')}</div>`:`<div class="empty-search"><span class="empty-cat-icon">${categoryIcon(current.id)}</span><p>该分类暂未展示商品</p></div>`}</section></div>`;
   }
   function renderSearch() {
     const term = state.query.trim().toLowerCase();
@@ -166,6 +223,7 @@
   }
   function render(reset=true) {
     clearInterval(carouselTimer);
+    clearInterval(flashTimer);
     const pages={home:renderHome,category:renderCategory,search:renderSearch,detail:renderDetail,report:renderReport,my:renderMy,guide:renderGuide};
     screen.innerHTML=(pages[state.route]||renderHome)();
     renderNav();
@@ -174,7 +232,19 @@
       photoObserver.disconnect();
       screen.querySelectorAll('.product-photo[data-src]').forEach(img => photoObserver.observe(img));
     }
-    if(state.route==='home') startHeroCarousel();
+    if(state.route==='home') {
+      startHeroCarousel();
+      startFlashTimer();
+    }
+  }
+  function startFlashTimer() {
+    clearInterval(flashTimer);
+    flashTimer=setInterval(()=>{
+      const el=screen.querySelector('[data-flash-timer]');
+      if(!el || document.hidden) return;
+      state.flashRemaining=state.flashRemaining>0?state.flashRemaining-1:8325;
+      el.innerHTML=formatFlashTime(state.flashRemaining);
+    },1000);
   }
   function showHeroSlide(index) {
     const nextIndex=(index+banners.length)%banners.length;
@@ -223,6 +293,12 @@
     if(action==='home') return setRoute('home');
     if(action==='search') return setRoute('search');
     if(action==='home-filter') { state.homeFilter=id || 'all'; return render(false); }
+    if(action==='claim-coupon') {
+      if(state.couponClaimed) return notify('暖心券已领取，结算可直接抵扣');
+      state.couponClaimed=true;
+      render(false);
+      return notify('已领取 满¥99减¥12暖心券');
+    }
     if(action==='favorite') { state.favorites=state.favorites.includes(id)?state.favorites.filter(item=>item!==id):[...state.favorites,id]; return render(false); }
     if(action==='category') { state.category=id || 'food'; return setRoute('category'); }
     if(action==='report' || action==='my') return setRoute(action);
