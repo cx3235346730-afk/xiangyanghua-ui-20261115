@@ -131,8 +131,15 @@ button:focus-visible, input:focus-visible, .screen:focus-visible { outline-color
   box-shadow: 0 0 0 1px rgba(163, 127, 94, 0.12), 0 8px 22px rgba(92, 62, 34, 0.1);
   touch-action: pan-y;
 }
-.warm-slide { position: absolute; inset: 0; animation: warm-hero-fade .4s ease both; }
-.warm-slide[hidden] { display: none; }
+.warm-slide {
+  position: absolute;
+  inset: 0;
+  transform: translate3d(calc(var(--slide-slot) * 100% + var(--drag-x, 0px)), 0, 0);
+  transition: transform .36s cubic-bezier(.22,.68,.2,1);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.warm-hero.is-dragging .warm-slide, .warm-slide.is-repositioned { transition: none; }
 .warm-hero-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; }
 .warm-slide::after {
   position: absolute;
@@ -217,7 +224,6 @@ button:focus-visible, input:focus-visible, .screen:focus-visible { outline-color
 .warm-carousel-dot { position: relative; display: grid; place-items: center; width: 18px; height: 16px; padding: 0; border: 0; background: transparent; }
 .warm-carousel-dot::before { width: 5.5px; height: 5.5px; border-radius: 8px; background: #bba390; content: ''; transition: width .24s ease, background .24s ease; }
 .warm-carousel-dot.is-active::before { width: 15px; background: #7a583d; }
-@keyframes warm-hero-fade { from { opacity: .65; } to { opacity: 1; } }
 
 /* Category Filters — Frosted Glass Dock */
 .warm-filters {
@@ -985,7 +991,7 @@ button:focus-visible, input:focus-visible, .screen:focus-visible { outline-color
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .warm-slide { animation: none; }
+  .warm-slide { transition: none; }
   .warm-carousel-dot::before, .warm-card, .warm-card-image .product-photo, .warm-filter, .warm-favorite, .warm-add, .warm-hero-copy button, .nav-item { transition: none; }
 }
 @media (max-width: 400px) {

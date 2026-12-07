@@ -43,7 +43,7 @@
   let toastTimer;
   let carouselTimer;
   let flashTimer;
-  let touchStart;
+  let carousel;
   const esc = v => String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
 
   const icons = {
@@ -178,7 +178,7 @@
     const shown = state.homeFilter === 'all' ? arranged : arranged.filter(product=>product.category===state.homeFilter);
     return `<header class="home-header warm-header">${statusBar()}<div class="warm-topbar"><div class="warm-identity"><img class="warm-avatar" src="./assets/mobile/v1-warm-avatar.jpg" alt=""><div><div class="warm-shop-name"><span>向阳花</span><span class="warm-shop-accent">随心选</span><span class="warm-shop-badge"><svg viewBox="0 0 20 16" aria-hidden="true"><path d="M2.1 5.1 5.3 7.4 10 1.8l4.7 5.6 3.2-2.3-1.4 8.5H3.5Z"/></svg><span>优选小铺</span></span></div><div class="warm-shop-sub">用心挑选，分享日常</div></div></div><div class="warm-header-actions"><button type="button" data-action="search" aria-label="搜索商品">${icon('search')}</button><button class="warm-header-bag" type="button" data-action="report" aria-label="购物车">${icon('bag')}${state.report.length?`<span>${state.report.length}</span>`:''}</button></div></div></header>
       <div class="home-body warm-body"><section class="warm-hero" aria-label="首页海报轮播" aria-roledescription="轮播">
-      ${banners.map((banner,index)=>`<div class="warm-slide" role="group" aria-roledescription="海报" aria-label="${index+1} / ${banners.length}" ${index===state.heroSlide?'':'hidden'}><img ${index===state.heroSlide?'src':'data-src'}="./assets/mobile/${banner.image}" ${index===state.heroSlide?'fetchpriority="high"':''} alt="" class="warm-hero-image"><div class="warm-hero-copy"><h1>${banner.title.map(esc).join('<br>')}</h1><p>${esc(banner.subtitle)}</p><button type="button" data-action="category" data-id="${banner.category}">${esc(banner.button)}</button></div></div>`).join('')}
+      ${banners.map((banner,index)=>`<div class="warm-slide" role="group" aria-roledescription="海报" aria-label="${index+1} / ${banners.length}" style="--slide-slot:${slideSlot(index)}" ${index===state.heroSlide?'':'inert'}><img draggable="false" src="./assets/mobile/${banner.image}" ${index===state.heroSlide?'fetchpriority="high"':''} alt="" class="warm-hero-image"><div class="warm-hero-copy"><h1>${banner.title.map(esc).join('<br>')}</h1><p>${esc(banner.subtitle)}</p><button type="button" data-action="category" data-id="${banner.category}">${esc(banner.button)}</button></div></div>`).join('')}
       <div class="warm-carousel-dots" role="group" aria-label="切换海报">${banners.map((banner,index)=>`<button type="button" class="warm-carousel-dot ${index===state.heroSlide?'is-active':''}" data-action="hero-slide" data-index="${index}" aria-label="第 ${index+1} 张海报：${esc(banner.title.join('，'))}" aria-current="${index===state.heroSlide}"></button>`).join('')}</div></section>
       <div class="warm-filters" aria-label="筛选商品">${filters.map(item=>`<button type="button" class="warm-filter ${item.id===state.homeFilter?'is-active':''}" data-action="home-filter" data-id="${item.id}" aria-pressed="${item.id===state.homeFilter}"><span class="warm-filter-icon">${categoryIcon(item.id)}</span><span class="warm-filter-label">${esc(item.label)}</span></button>`).join('')}</div>
       ${renderHomeActivities()}
@@ -223,6 +223,7 @@
   }
   function render(reset=true) {
     clearInterval(carouselTimer);
+    carousel = null;
     clearInterval(flashTimer);
     const pages={home:renderHome,category:renderCategory,search:renderSearch,detail:renderDetail,report:renderReport,my:renderMy,guide:renderGuide};
     screen.innerHTML=(pages[state.route]||renderHome)();
@@ -233,6 +234,7 @@
       screen.querySelectorAll('.product-photo[data-src]').forEach(img => photoObserver.observe(img));
     }
     if(state.route==='home') {
+      carousel = bindCarousel(screen.querySelector('.warm-hero'));
       startHeroCarousel();
       startFlashTimer();
     }
@@ -246,37 +248,86 @@
       el.innerHTML=formatFlashTime(state.flashRemaining);
     },1000);
   }
-  function showHeroSlide(index) {
-    const nextIndex=(index+banners.length)%banners.length;
-    state.heroSlide=nextIndex;
-    const hero=screen.querySelector('.warm-hero');
-    if(!hero) return;
-    const slides=hero.querySelectorAll('.warm-slide');
-    const photo=slides[nextIndex].querySelector('img');
-    function reveal() {
-      if(state.heroSlide!==nextIndex || !hero.isConnected) return;
-      slides.forEach((slide,i)=>{ slide.hidden=i!==nextIndex; });
-      hero.querySelectorAll('.warm-carousel-dot').forEach((dot,i)=>{
-        dot.classList.toggle('is-active',i===nextIndex);
-        dot.setAttribute('aria-current',String(i===nextIndex));
+  function slideSlot(index) {
+    const steps = (index - state.heroSlide + banners.length) % banners.length;
+    return steps > banners.length / 2 ? steps - banners.length : steps;
+  }
+
+  function bindCarousel(hero) {
+    const slides = [...hero.querySelectorAll('.warm-slide')];
+    const dots = [...hero.querySelectorAll('.warm-carousel-dot')];
+    let gesture = null;
+    let suppressClick = false;
+
+    function select(index) {
+      const previousSlots = slides.map((_, i) => slideSlot(i));
+      state.heroSlide = (index + slides.length) % slides.length;
+      hero.classList.remove('is-dragging');
+      hero.style.removeProperty('--drag-x');
+      slides.forEach((slide, i) => {
+        const slot = slideSlot(i);
+        // When wrapping, move the offscreen neighbour directly to the other side.
+        slide.classList.toggle('is-repositioned', Math.abs(previousSlots[i] - slot) > 1);
+        slide.style.setProperty('--slide-slot', slot);
+        slide.inert = slot !== 0;
+        dots[i].classList.toggle('is-active', slot === 0);
+        dots[i].setAttribute('aria-current', String(slot === 0));
       });
     }
-    if(photo.dataset.src) {
-      photo.src=photo.dataset.src;
-      delete photo.dataset.src;
+
+    hero.addEventListener('pointerdown', event => {
+      if (!event.isPrimary || event.button !== 0) return;
+      suppressClick = false;
+      if (event.target.closest('.warm-carousel-dots')) return;
+      gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, dragging: false };
+      clearInterval(carouselTimer);
+    });
+    hero.addEventListener('pointermove', event => {
+      if (!gesture || gesture.id !== event.pointerId) return;
+      const dx = event.clientX - gesture.x;
+      const dy = event.clientY - gesture.y;
+      if (!gesture.dragging) {
+        if (Math.abs(dx) < 6 || Math.abs(dx) <= Math.abs(dy)) return;
+        gesture.dragging = true;
+        hero.setPointerCapture(event.pointerId);
+        hero.classList.add('is-dragging');
+      }
+      const width = hero.clientWidth;
+      hero.style.setProperty('--drag-x', Math.max(-width, Math.min(width, dx)) + 'px');
+    });
+    function finish(event) {
+      if (!gesture || gesture.id !== event.pointerId) return;
+      const dx = event.clientX - gesture.x;
+      const advance = event.type === 'pointerup' && gesture.dragging &&
+        Math.abs(dx) >= Math.min(48, hero.clientWidth * 0.14);
+      suppressClick = gesture.dragging;
+      gesture = null;
+      select(state.heroSlide - (advance ? Math.sign(dx) : 0));
+      startHeroCarousel();
     }
-    if(photo.complete) reveal();
-    else photo.onload=photo.onerror=reveal;
+    hero.addEventListener('pointerup', finish);
+    hero.addEventListener('pointercancel', finish);
+    hero.addEventListener('lostpointercapture', event => {
+      if (event.target === hero) finish(event);
+    });
+    hero.addEventListener('pointerleave', event => {
+      if (gesture && !gesture.dragging) finish(event);
+    });
+    hero.addEventListener('click', event => {
+      if (!suppressClick || event.detail === 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      suppressClick = false;
+    }, true);
+    return { select, hero };
   }
+
   function startHeroCarousel() {
     clearInterval(carouselTimer);
-    carouselTimer=setInterval(()=>{
-      const hero=screen.querySelector('.warm-hero');
-      if(!hero || document.hidden || touchStart) return;
-      const activeSlide=hero.querySelector('.warm-slide:not([hidden])');
-      if(activeSlide && activeSlide.contains(document.activeElement) && document.activeElement.matches(':focus-visible')) return;
-      showHeroSlide(state.heroSlide+1);
-    },4000);
+    carouselTimer = setInterval(() => {
+      if (!carousel || document.hidden || carousel.hero.querySelector(':focus-visible')) return;
+      carousel.select(state.heroSlide + 1);
+    }, 4000);
   }
   function setRoute(route) { state.route=route; render(); }
   function notify(message) { clearTimeout(toastTimer); toast.textContent=message; toast.classList.add('show'); toastTimer=setTimeout(()=>toast.classList.remove('show'),1800); }
@@ -289,7 +340,7 @@
     const button=event.target.closest('[data-action]');
     if(!button) return;
     const action=button.dataset.action, id=button.dataset.id;
-    if(action==='hero-slide') { showHeroSlide(Number(button.dataset.index)); startHeroCarousel(); return; }
+    if(action==='hero-slide') { carousel.select(Number(button.dataset.index)); startHeroCarousel(); return; }
     if(action==='home') return setRoute('home');
     if(action==='search') return setRoute('search');
     if(action==='home-filter') { state.homeFilter=id || 'all'; return render(false); }
@@ -316,19 +367,5 @@
     state.query=new FormData(event.target).get('query').toString();
     setRoute('search');
   });
-  screen.addEventListener('touchstart', event=>{
-    touchStart=event.target.closest('.warm-hero') && event.touches.length===1 ? {x:event.touches[0].clientX,y:event.touches[0].clientY} : null;
-  },{passive:true});
-  screen.addEventListener('touchend', event=>{
-    if(!touchStart || !event.changedTouches.length) return;
-    const dx=event.changedTouches[0].clientX-touchStart.x;
-    const dy=event.changedTouches[0].clientY-touchStart.y;
-    touchStart=null;
-    if(Math.abs(dx)>45 && Math.abs(dx)>Math.abs(dy)*1.2) {
-      showHeroSlide(state.heroSlide+(dx<0?1:-1));
-      startHeroCarousel();
-    }
-  },{passive:true});
-  screen.addEventListener('touchcancel',()=>{ touchStart=null; },{passive:true});
   render();
 })();
